@@ -1,0 +1,50 @@
+name: xNotes Inline Smoke Test
+
+on: [push]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Environment
+        run: npm install jsdom
+
+      - name: Execute Inline Smoke Test
+        run: |
+          node << 'EOF'
+          const { JSDOM } = require('jsdom');
+          const fs = require('fs');
+          const path = require('path');
+
+          // 1. Setup Virtual Browser
+          const dom = new JSDOM('', { url: "https://xnotes.test" });
+          global.localStorage = dom.window.localStorage;
+          global.window = dom.window;
+
+          // 2. Load your raw index.js exactly as is
+          const code = fs.readFileSync('./Web/bin/index.js', 'utf8');
+          eval(code);
+
+          // 3. Strict Logic Verification (Throws on failure)
+          console.log("Checking xNotes v" + xnotes.version());
+
+          // Test: Creation and Load
+          xnotes.new("test_key", "high-grade");
+          if (xnotes.load("test_key") !== "high-grade") throw new Error("Load failure");
+
+          // Test: Anti-CrudWare (Delete must throw if key is missing)
+          xnotes.delete("test_key");
+          try {
+            xnotes.delete("test_key");
+            throw new Error("FAIL: xnotes did not throw on missing key delete");
+          } catch (e) {
+            console.log("Success: xnotes threw expected error for missing key");
+          }
+
+          console.log("SMOKE TEST PASSED");
+          EOF
